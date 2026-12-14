@@ -17,6 +17,15 @@ import { list, type FtModel } from "./registry.js";
 import { selectViaSonnet } from "./select.js";
 import { decidePickViaBlackbox, type SelectFn } from "./blackbox.js";
 import type { ModelChoice, SelectContext } from "./types.js";
+import { cloudSelectAllowed, resolveMode } from "../mode.js";
+
+/** org モードの選択: Sonnet を呼ばない (null = 卒業ルールかフォールバックに任せる)。 */
+export const noCloudSelect: SelectFn = async () => null;
+
+/** env のモード (FAMULUS_MODE) に合う選択関数。solo は Sonnet、org は noCloudSelect。 */
+export function selectFnForEnv(env: NodeJS.ProcessEnv): SelectFn {
+  return cloudSelectAllowed(resolveMode(undefined, env)) ? selectViaSonnet : noCloudSelect;
+}
 
 export type { FtModel } from "./registry.js";
 export type { ModelChoice, SelectContext } from "./types.js";
@@ -44,12 +53,13 @@ function candidatesFor(project: string | null | undefined, all: FtModel[]): FtMo
  * (内部で何が起きても modelId は必ず確定する)。
  *
  * @param fallbackModel 候補が一切無いときの既定モデル (既定 "gemma4:12b")。
+ * @param selectFn 省略時は env のモード (FAMULUS_MODE) で決める (solo = Sonnet、org = 呼ばない)。
  */
 export async function pickModel(
   ctx: SelectContext,
   fallbackModel = "gemma4:12b",
   env: NodeJS.ProcessEnv = process.env,
-  selectFn: SelectFn = selectViaSonnet,
+  selectFn: SelectFn = selectFnForEnv(env),
 ): Promise<ModelChoice> {
   const all = list(env);
   const candidates = candidatesFor(ctx.project, all);
@@ -74,5 +84,8 @@ export async function pickModel(
   }
 
   // フォールバック: 候補先頭 (sort_order 昇順済)。
-  return { modelId: candidates[0].model_id, reasoning: "Sonnet 不可のため候補先頭", source: "fallback" };
+  const reasoning = selectFn === noCloudSelect
+    ? "org モードのため Sonnet を使わず候補先頭"
+    : "Sonnet 不可のため候補先頭";
+  return { modelId: candidates[0].model_id, reasoning, source: "fallback" };
 }

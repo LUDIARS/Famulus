@@ -23,7 +23,16 @@ famulus select --project <code> [--task <t>] [--repo <p>]           # 黒箱で 
 famulus models list
 famulus models add --id <tag> --label <l> [--project <code>] [--ft] [--base <m>] [--notes <n>] [--sort <n>]
 famulus models remove --id <tag>
+famulus ask [--model <tag>] [--base-url <url>] [--system <t> | --system-file <p>] < prompt.txt
+                                                                    # 標準入力の 1 問に答えるだけ (非対話)
 ```
+
+全コマンド共通の起動オプション `--mode solo|org` (既定 `solo`、env `FAMULUS_MODE` でも可)。
+`org` では曖昧なモデル選択に個人契約の Sonnet を使わない (卒業ルールか候補先頭)。Concordia が自分の
+運用モードを渡す。詳細は `spec/feature/famulus.md` §6。
+
+性能判断テストはスキル `.claude/skills/famulus-eval/` (起動したローカル LLM の判断と、スキルを動かす
+LLM の判断の差分で判定する)。合成の評価の組は `eval/suites/`。
 
 `famulus select` は stdout に `model_id` だけを出すので、シェルで合成できる:
 

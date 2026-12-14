@@ -6,11 +6,16 @@
  *   famulus models list                                       レジストリ一覧
  *   famulus models add --id <tag> --label <l> [--project <c>] [--ft] [--base <m>] [--notes <n>] [--sort <n>]
  *   famulus models remove --id <tag>
+ *   famulus ask [--model X] [--base-url U] [--system T | --system-file F]   標準入力の 1 問に答える
+ *
+ * 起動オプション `--mode solo|org` はどのコマンドにも付けられる (Concordia が自分のモードを渡す)。
  *
  * spec/famulus.md §3。
  */
 
 import { spawn } from "./spawner.js";
+import { ask, readAll } from "./ask.js";
+import { MODE_ENV, resolveMode, splitModeFlag } from "./mode.js";
 import { pickModel } from "./switcher/index.js";
 import { add as addModel, list as listModels, remove as removeModel, type FtModel } from "./switcher/registry.js";
 import {
@@ -32,7 +37,13 @@ Usage:
   famulus blackbox ok --id <n> / ng --id <n>
                               判断に OK/NG (OK×3 でルール卒業 = Sonnet 不要化)
   famulus blackbox rules      選択ルール一覧 + 卒業メトリクス
+  famulus ask [--model <tag>] [--base-url <url>] [--system <text> | --system-file <path>]
+                              標準入力の 1 問をローカル LLM に投げ、答えだけを出力 (非対話)
   famulus --help | --version
+
+Options (全コマンド共通):
+  --mode solo|org             運用モード (既定 solo、env FAMULUS_MODE でも可)。
+                              solo = 今までどおり。org = 個人契約の Sonnet を使わずにモデルを選ぶ
 `;
 
 /** `--flag value` 形式を Map に。`--ft` 等の値なしフラグは "true"。 */
@@ -62,6 +73,18 @@ async function cmdRun(args: string[]): Promise<void> {
   });
 }
 
+async function cmdAsk(args: string[]): Promise<void> {
+  const f = parseFlags(args);
+  const prompt = await readAll(process.stdin);
+  const answer = await ask(prompt, {
+    model: f.get("model"),
+    baseUrl: f.get("base-url"),
+    system: f.get("system"),
+    systemFile: f.get("system-file"),
+  });
+  process.stdout.write(answer.endsWith("\n") ? answer : answer + "\n");
+}
+
 async function cmdSelect(args: string[]): Promise<void> {
   const f = parseFlags(args);
   const choice = await pickModel(
@@ -70,7 +93,7 @@ async function cmdSelect(args: string[]): Promise<void> {
   );
   // stdout は model_id だけ (shell で $(famulus select ...) として使える)。
   process.stdout.write(choice.modelId + "\n");
-  process.stderr.write(`[famulus] source=${choice.source} reason=${choice.reasoning}\n`);
+  process.stderr.write(`[famulus] mode=${process.env[MODE_ENV]} source=${choice.source} reason=${choice.reasoning}\n`);
 }
 
 function cmdModels(args: string[]): void {
@@ -178,7 +201,9 @@ function cmdBlackbox(args: string[]): void {
 }
 
 async function main(): Promise<void> {
-  const argv = process.argv.slice(2);
+  const { mode: modeFlag, rest: argv } = splitModeFlag(process.argv.slice(2));
+  // 起動オプションで決めたモードを env に置き、切り替え機 (pickModel) が読む。
+  process.env[MODE_ENV] = resolveMode(modeFlag, process.env);
   const [cmd, ...rest] = argv;
 
   if (!cmd || cmd === "--help" || cmd === "-h") {
@@ -202,6 +227,9 @@ async function main(): Promise<void> {
       return;
     case "blackbox":
       cmdBlackbox(rest);
+      return;
+    case "ask":
+      await cmdAsk(rest);
       return;
     default:
       process.stderr.write(`famulus: unknown command '${cmd}'\n\n${HELP}`);

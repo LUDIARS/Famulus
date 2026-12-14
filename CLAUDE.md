@@ -22,6 +22,13 @@ LUDIARS short code: **Fa**. ローカル LLM スポナー + 黒箱モデル切�
   教師に `project→modelId` ルールが育ち、人間 OK×3 (`famulus blackbox ok`) で卒業 = Sonnet 不要化。
   ルールが現候補に無いモデルを指したら自動 NG で自己修復。レビューは CLI `famulus blackbox`。
 - `pickModel()` は **必ず modelId を返す** (Sonnet 不在でも fallback で確定)。例外を投げない。
+- **運用モード (2026-12-14)**: 起動オプション `--mode solo|org` (> env `FAMULUS_MODE` > 既定 solo)。
+  `org` では個人契約の Sonnet (claude CLI) を呼ばない。solo の動きは変えない。Concordia が自分のモードを渡す。
+  `src/mode.ts`、spec §6。
+- **性能判断テスト**はスキル `.claude/skills/famulus-eval/` が正本。基準の判断は対象の出力を見る前に書く。
+  実データ由来の評価の組とレポートはリポジトリに入れない (合成の例だけ `eval/suites/`)。
+- **C++ への作り直し**を計画中 (`spec/plan/2026-12-14-cpp-rewrite-and-eval.md`)。TS に足す機能は、
+  C++ 版で同じ CLI・同じ形式で作り直せる形にしておく。
 - スポナーは **ローカル完結** (Ollama 等)。クラウド LLM を推論に使わない (compaction も含む)。
 - `config.ts` は `FAMULUS_*` を正、旧 `LICTOR_LOCAL_*` を後方互換で受理する。Lictor からの
   drop-in 起動を壊さない。
